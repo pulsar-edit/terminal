@@ -273,7 +273,7 @@ export declare function getConfigSchema(): {
                 type: string;
                 enum: {
                     value: string;
-                    label: string;
+                    description: string;
                 }[];
                 default: string;
                 order: number;

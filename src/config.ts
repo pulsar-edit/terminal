@@ -384,11 +384,11 @@ export function getConfigSchema () {
             // },
             {
               value: 'all-explorer',
-              label: `All in ${EXPLORER}`
+              description: `All in ${EXPLORER}`
             },
             {
               value: 'dir-explorer-file-pulsar',
-              label: `Directories in ${EXPLORER}, files in Pulsar`
+              description: `Directories in ${EXPLORER}, files in Pulsar`
             },
           ],
           default: 'dir-explorer-file-pulsar',
