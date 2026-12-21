@@ -372,16 +372,16 @@ export function getConfigSchema () {
         localPathBehavior: {
           title: 'Local Path Behavior',
           description: `How to open a link to a local filesystem path. This could be a bare path recognized in terminal output _or_ an explicit hyperlink to a path on disk.`,
-          // If directories are handled by Pulsar, clicking on a directory _within_ the current project will reveal it in the tree view; clicking on a directory _outside_ the current project will open a new window for that project.
+          // If directories are handled by Pulsar, clicking on a directory
+          // _within_ the current project will reveal it in the tree view;
+          // clicking on a directory _outside_ the current project will fall
+          // back to the file explorer.
           type: 'string',
           enum: [
-            // TODO: The "All in Pulsar" option will have to wait until the
-            // `tree-view` service gets some more features.
-            //
-            // {
-            //   value: 'all-pulsar',
-            //   label: 'All in Pulsar'
-            // },
+            {
+              value: 'all-pulsar',
+              description: `Directories in tree view (or in ${EXPLORER} if not in the project), files in Pulsar`
+            },
             {
               value: 'all-explorer',
               description: `All in ${EXPLORER}`

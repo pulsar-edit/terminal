@@ -2,6 +2,7 @@ const Terminal = require('../lib/terminal');
 const { TERMINAL_ELEMENT_ATTRIBUTE } = require('../lib/element');
 const { URL } = require('url');
 const { PACKAGE_NAME } = require('../lib/utils');
+const { revealInTreeView } = require('../lib/tree-view-service');
 
 const {
   activatePackage,
@@ -16,6 +17,21 @@ describe('Terminal', () => {
     document.getElementById('jasmine-content').style.height = '150px';
     activatePackage();
     await atom.updateProcessEnvAndTriggerHooks();
+  });
+
+  describe('consumeTreeView()', () => {
+    it('uses the service until the returned disposable is disposed', async () => {
+      let treeView = jasmine.createSpyObj('treeView', ['revealPath']);
+      treeView.revealPath.andReturn(Promise.resolve(true));
+
+      let disposable = Terminal.consumeTreeView(treeView);
+      expect(await revealInTreeView('/some/path')).toBe(true);
+      expect(treeView.revealPath).toHaveBeenCalledWith('/some/path');
+
+      disposable.dispose();
+      expect(await revealInTreeView('/some/path')).toBe(false);
+      expect(treeView.revealPath.callCount).toBe(1);
+    });
   });
 
   describe('unfocus()', () => {

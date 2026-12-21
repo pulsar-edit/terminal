@@ -8,11 +8,12 @@ import {
   TextEditorElement,
   WorkspaceCenter,
   WorkspaceOpenOptions
-} from  'atom';
+} from 'atom';
 import { Config, getConfigSchema, possiblySetAutoShell } from './config';
 import { TerminalElement, registerTerminalElement, TERMINAL_ELEMENT_ATTRIBUTE } from './element';
 import { isSafeSignal, TerminalModel } from './model';
 import { BASE_URI, debounce, recalculateActive, generateUri } from './utils';
+import { setTreeViewService, type TreeViewService } from './tree-view-service';
 import * as Logger from './log';
 
 type OpenOptions = WorkspaceOpenOptions & {
@@ -988,4 +989,8 @@ export default class Terminal {
     }
   }
 
+  static consumeTreeView (service: TreeViewService) {
+    setTreeViewService(service);
+    return new Disposable(() => setTreeViewService(undefined));
+  }
 }

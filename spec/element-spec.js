@@ -8,6 +8,7 @@ const { TerminalModel } = require('../lib/model');
 const { Terminal } = require('@xterm/xterm');
 const { Pty } = require('../lib/pty');
 const { ShellIntegrationAddon } = require('../lib/shell-integration/addon');
+const { setTreeViewService } = require('../lib/tree-view-service');
 const { PACKAGE_NAME, BASE_URI, getElementName, keystrokeToHTML } = require('../lib/utils');
 const {
   activatePackage,
@@ -808,13 +809,42 @@ describe('TerminalElement', () => {
       expect(shell.showItemInFolder).not.toHaveBeenCalled();
     });
 
-    it('opens a directory externally (when `dir-explorer-file-pulsar` is configured)', () => {
+    it('opens a directory externally (when `dir-explorer-file-pulsar` is configured)', async () => {
+      spyOn(shell, 'openPath');
       atom.config.set(`${PACKAGE_NAME}.behavior.requireModifierToOpenUrls`, false);
       atom.config.set(`${PACKAGE_NAME}.behavior.localPathBehavior`, 'dir-explorer-file-pulsar');
       let uri = require('url').pathToFileURL(tmpdir).toString();
       let event = new MouseEvent('click');
-      element.activateLink(event, uri);
-      expect(shell.openExternal).toHaveBeenCalledWith(uri);
+      await element.activateLink(event, uri);
+      expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+    });
+
+    describe('when `all-pulsar` is configured', () => {
+      let treeView, uri;
+
+      beforeEach(() => {
+        atom.config.set(`${PACKAGE_NAME}.behavior.requireModifierToOpenUrls`, false);
+        atom.config.set(`${PACKAGE_NAME}.behavior.localPathBehavior`, 'all-pulsar');
+        spyOn(shell, 'openPath');
+        uri = require('url').pathToFileURL(tmpdir).toString();
+        treeView = jasmine.createSpyObj('treeView', ['revealPath']);
+        setTreeViewService(treeView);
+      });
+
+      afterEach(() => setTreeViewService(undefined));
+
+      it('reveals a directory in the tree view', async () => {
+        treeView.revealPath.andReturn(Promise.resolve(true));
+        await element.activateLink(new MouseEvent('click'), uri);
+        expect(treeView.revealPath).toHaveBeenCalledWith(tmpdir);
+        expect(shell.openPath).not.toHaveBeenCalled();
+      });
+
+      it('falls back to the file explorer when the tree view cannot reveal a directory', async () => {
+        treeView.revealPath.andReturn(Promise.resolve(false));
+        await element.activateLink(new MouseEvent('click'), uri);
+        expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+      });
     });
 
     it('reveals an existing file in the file explorer (when configured)', async () => {
@@ -1112,6 +1142,67 @@ describe('TerminalElement', () => {
       atom.config.set(`${PACKAGE_NAME}.behavior.localPathBehavior`, 'dir-explorer-file-pulsar');
       element.activateLocalPathLink({ ctrlKey: false, metaKey: false }, tmpdir, true);
       expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+    });
+
+    describe('with a `tree-view` service', () => {
+      let treeView;
+
+      beforeEach(() => {
+        atom.config.set(`${PACKAGE_NAME}.behavior.requireModifierToOpenUrls`, false);
+        treeView = jasmine.createSpyObj('treeView', ['revealPath']);
+        treeView.revealPath.andReturn(Promise.resolve(true));
+        setTreeViewService(treeView);
+      });
+
+      afterEach(() => setTreeViewService(undefined));
+
+      describe('under the "all-pulsar" behavior', () => {
+        beforeEach(() => {
+          atom.config.set(`${PACKAGE_NAME}.behavior.localPathBehavior`, 'all-pulsar');
+        });
+
+        it('reveals a directory in the tree view', async () => {
+          await element.activateLocalPathLink({}, tmpdir, true);
+          // No `focus` option; `tree-view.focusOnReveal` should decide.
+          expect(treeView.revealPath).toHaveBeenCalledWith(tmpdir);
+          expect(shell.openPath).not.toHaveBeenCalled();
+        });
+
+        it('falls back to the file explorer when the directory cannot be revealed', async () => {
+          treeView.revealPath.andReturn(Promise.resolve(false));
+          await element.activateLocalPathLink({}, tmpdir, true);
+          expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+        });
+
+        it('falls back to the file explorer when the service rejects', async () => {
+          spyOn(console, 'warn');
+          treeView.revealPath.andCallFake(() => Promise.reject(new Error('oops')));
+          await element.activateLocalPathLink({}, tmpdir, true);
+          expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+        });
+
+        it('falls back to the file explorer when the service is absent', async () => {
+          setTreeViewService(undefined);
+          await element.activateLocalPathLink({}, tmpdir, true);
+          expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+        });
+
+        it('opens a file in Pulsar', async () => {
+          let filePath = path.join(tmpdir, 'some-file.txt');
+          await element.activateLocalPathLink({}, filePath, false);
+          expect(atom.workspace.open).toHaveBeenCalledWith(filePath);
+          expect(treeView.revealPath).not.toHaveBeenCalled();
+        });
+      });
+
+      for (let behavior of ['all-explorer', 'dir-explorer-file-pulsar']) {
+        it(`does not use the tree view under the "${behavior}" behavior`, async () => {
+          atom.config.set(`${PACKAGE_NAME}.behavior.localPathBehavior`, behavior);
+          await element.activateLocalPathLink({}, tmpdir, true);
+          expect(treeView.revealPath).not.toHaveBeenCalled();
+          expect(shell.openPath).toHaveBeenCalledWith(tmpdir);
+        });
+      }
     });
   });
 });

@@ -44,17 +44,18 @@ export declare class TerminalElement extends HTMLElement {
     constructor();
     initialize(model: TerminalModel): Promise<void>;
     ready(): Promise<void | undefined>;
-    activateLink(event: MouseEvent, uri: string, _range?: IBufferRange): void;
+    activateLink(event: MouseEvent, uri: string, _range?: IBufferRange): Promise<void>;
     showHoverTooltip(range: IBufferRange | IViewportRange, uri: string, rangeType?: 'buffer' | 'viewport'): void;
     hideHoverTooltip(_range: TooltipMetadata['range'], _uri: string): void;
     hoverLink(_event: MouseEvent, uri: string, range?: IBufferRange | IViewportRange, rangeType?: 'buffer' | 'viewport'): void;
     leaveLink(_event: MouseEvent, uri: string, range?: IBufferRange): void;
     /**
-     * Open the given URI within Pulsar.
+     * Opens a local path according to the user's `localPathBehavior` setting.
      *
-     * Exact behavior varies according to the user's configuration.
+     * `targetPath` must be an absolute path that exists on disk. `line` and
+     * `column` are 1-based and apply only to files opened in Pulsar.
      */
-    openInPulsar(uri: string, isDirectory?: boolean): Promise<void>;
+    openLocalPath(targetPath: string, isDirectory: boolean, line?: number, column?: number): Promise<void>;
     getModel(): TerminalModel | undefined;
     destroy(): void;
     getShellCommand(): any;
@@ -79,7 +80,7 @@ export declare class TerminalElement extends HTMLElement {
      * reaches this method; resolution and validation both happen in the
      * provider.
      */
-    activateLocalPathLink(event: MouseEvent, targetPath: string, isDirectory: boolean, line?: number, column?: number): void;
+    activateLocalPathLink(event: MouseEvent, targetPath: string, isDirectory: boolean, line?: number, column?: number): Promise<void>;
     /**
      * Instantiates a new terminal.
      *
