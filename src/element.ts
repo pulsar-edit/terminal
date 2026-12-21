@@ -59,6 +59,7 @@ import { shell } from '@electron/remote';
 import { getShellIntegrationInjection } from './shell-integration';
 import { ShellIntegrationAddon } from './shell-integration/addon';
 import { LocalPathLinkProvider } from './link-detection/provider';
+import { revealInTreeView } from './tree-view-service';
 
 // `core:cut` is omitted because it has no meaning in a terminal.
 const CLIPBOARD_COMMANDS = new Set([
@@ -586,7 +587,7 @@ export class TerminalElement extends HTMLElement {
     return await this.initializedPromise;
   }
 
-  activateLink (event: MouseEvent, uri: string, _range?: IBufferRange) {
+  async activateLink (event: MouseEvent, uri: string, _range?: IBufferRange) {
     if (Config.get('behavior.requireModifierToOpenUrls')) {
       let modifier = isMac() ? event.metaKey : event.ctrlKey;
       if (!modifier) {
@@ -605,13 +606,6 @@ export class TerminalElement extends HTMLElement {
     }
 
 
-    // If we get this far, we're dealing with a file path. The way we respond
-    // to various paths depends upon the user's configuration.
-    const behavior = Config.get('behavior.localPathBehavior');
-    const openDirectoriesInPulsar = behavior === 'all-pulsar';
-    const openFilesInPulsar = behavior === 'all-pulsar' ||
-      behavior === 'dir-explorer-file-pulsar';
-
     // Convert the `file://` URL to the format expected by Node APIs.
     let linkPath;
     try {
@@ -624,22 +618,8 @@ export class TerminalElement extends HTMLElement {
     // Nonexistent file paths don't have anything to handle.
     if (!fs.existsSync(linkPath)) return;
 
-    // Decide what to do with this hyperlink based on configuration and
-    // whether the link points to a file or a directory.
-    let isDir = fs.lstatSync(linkPath).isDirectory();
-    let shouldOpenInPulsar = isDir ? openDirectoriesInPulsar : openFilesInPulsar;
-    if (shouldOpenInPulsar) {
-      this.openInPulsar(uri, isDir);
-    } else if (isDir) {
-      // The behavior of `shell.openExternal` for a directory will open a
-      // file explorer to the directory in question so the user can view its
-      // contents.
-      shell.openExternal(uri);
-    } else {
-      // We want to open the file's parent directory in the file explorer and
-      // select this specific file.
-      shell.showItemInFolder(linkPath);
-    }
+    let isDirectory = fs.lstatSync(linkPath).isDirectory();
+    await this.openLocalPath(linkPath, isDirectory);
   }
 
   // Immediately create and display a tooltip over the given range that
@@ -802,24 +782,37 @@ export class TerminalElement extends HTMLElement {
   }
 
   /**
-   * Open the given URI within Pulsar.
+   * Opens a local path according to the user's `localPathBehavior` setting.
    *
-   * Exact behavior varies according to the user's configuration.
+   * `targetPath` must be an absolute path that exists on disk. `line` and
+   * `column` are 1-based and apply only to files opened in Pulsar.
    */
-  async openInPulsar (uri: string, isDirectory: boolean = false) {
-    let linkPath = fileURLToPath(uri);
-    let contains = atom.project.contains(linkPath);
+  async openLocalPath (targetPath: string, isDirectory: boolean, line?: number, column?: number) {
+    const behavior = Config.get('behavior.localPathBehavior');
+
     if (isDirectory) {
-      if (!contains) {
-        // TODO: Open a new project for this folder.
-      } else {
-        // We can't reveal this item in the tree view programmatically… yet!
-        // But that is the goal.
-      }
+      // The tree view can reveal only what's in the project (and not hidden), so
+      // the file explorer is our fallback.
+      if (behavior === 'all-pulsar' && await revealInTreeView(targetPath)) return;
+      await shell.openPath(targetPath);
+      return;
+    }
+
+    if (behavior === 'all-explorer') {
+      // Open the file's parent directory and select the file.
+      shell.showItemInFolder(targetPath);
+      return;
+    }
+
+    if (line === undefined) {
+      await atom.workspace.open(targetPath);
     } else {
-      // Whether the path is within the project or outside of it, we'll open it
-      // for editing in this window.
-      await atom.workspace.open(linkPath);
+      // `initialLine`/`initialColumn` are 0-based; our parsed line/column
+      // numbers are 1-based, as printed by the tool that produced them.
+      await atom.workspace.open(targetPath, {
+        initialLine: line - 1,
+        initialColumn: (column ?? 1) - 1
+      });
     }
   }
 
@@ -1231,7 +1224,7 @@ export class TerminalElement extends HTMLElement {
    * reaches this method; resolution and validation both happen in the
    * provider.
    */
-  activateLocalPathLink (event: MouseEvent, targetPath: string, isDirectory: boolean, line?: number, column?: number) {
+  async activateLocalPathLink (event: MouseEvent, targetPath: string, isDirectory: boolean, line?: number, column?: number) {
     if (Config.get('behavior.requireModifierToOpenUrls')) {
       let modifier = isMac() ? event.metaKey : event.ctrlKey;
       if (!modifier) {
@@ -1240,26 +1233,7 @@ export class TerminalElement extends HTMLElement {
       }
     }
 
-    const behavior = Config.get('behavior.localPathBehavior');
-    const openDirectoriesInExplorer = isDirectory && behavior !== 'all-pulsar';
-    const openFilesInExplorer = !isDirectory && behavior === 'all-explorer';
-
-    if (openDirectoriesInExplorer || openFilesInExplorer) {
-      if (isDirectory) {
-        shell.openPath(targetPath);
-      } else {
-        shell.showItemInFolder(targetPath);
-      }
-    } else if (line !== undefined) {
-      // `initialLine`/`initialColumn` are 0-based; our parsed line/column
-      // numbers are 1-based, as printed by the tool that produced them.
-      atom.workspace.open(targetPath, {
-        initialLine: line - 1,
-        initialColumn: (column ?? 1) - 1
-      });
-    } else {
-      atom.workspace.open(targetPath);
-    }
+    await this.openLocalPath(targetPath, isDirectory, line, column);
   }
 
   /**

@@ -75,5 +75,12 @@
         "2.0.0": "provideTerminalService"
       }
     }
+  },
+  "consumedServices": {
+    "tree-view": {
+      "versions": {
+        "^1.1.0": "consumeTreeView"
+      }
+    }
   }
 }

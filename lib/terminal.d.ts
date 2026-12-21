@@ -1,6 +1,7 @@
-import { CommandEvent, CompositeDisposable, Dock, Pane, PaneItem, WorkspaceCenter, WorkspaceOpenOptions } from 'atom';
+import { CommandEvent, CompositeDisposable, Disposable, Dock, Pane, PaneItem, WorkspaceCenter, WorkspaceOpenOptions } from 'atom';
 import { TerminalElement } from './element';
 import { TerminalModel } from './model';
+import { type TreeViewService } from './tree-view-service';
 type OpenOptions = WorkspaceOpenOptions & {
     target?: HTMLElement | EventTarget | null;
     cwd?: string;
@@ -96,5 +97,6 @@ export default class Terminal {
         getTerminalViews: () => TerminalModel[];
         updateProcessEnv: (_vars: Record<string, string>) => void;
     };
+    static consumeTreeView(service: TreeViewService): Disposable;
 }
 export {};
